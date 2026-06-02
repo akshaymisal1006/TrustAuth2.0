@@ -1,0 +1,38 @@
+# TrustAuth Platform - Local Docker Profile
+
+spring:
+  # Master Database (Docker)
+  master-datasource:
+    url: jdbc:postgresql://localhost:5433/trustauth_master
+    username: trustauth
+    password: trustauth
+    driver-class-name: org.postgresql.Driver
+
+  mail:
+    host: localhost
+    port: 1025
+    username: ""
+    password: ""
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.enable: false
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: trustauth-redis
+
+  kafka:
+    bootstrap-servers: localhost:9092
+
+trustauth:
+  debug:
+    request-logging: true
+  demo:
+    auto-create-users: true
+  fido2:
+    rp-id: localhost
+    rp-name: TrustAuth Local
+    origin: http://localhost:8080
+    challenge-ttl-minutes: 5

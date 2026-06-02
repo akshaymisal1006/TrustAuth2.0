@@ -1,0 +1,38 @@
+# TrustAuth Platform - AWS Production Profile
+
+spring:
+  # Master Database (AWS RDS / Aurora)
+  # Credentials injected via AWS Secrets Manager or ECS Task Environment Variables
+  master-datasource:
+    url: jdbc:postgresql://${AWS_RDS_MASTER_HOST}:${AWS_RDS_MASTER_PORT}/${AWS_RDS_MASTER_DB}
+    username: ${AWS_RDS_MASTER_USER}
+    password: ${AWS_RDS_MASTER_PASS}
+    driver-class-name: org.postgresql.Driver
+
+  data:
+    redis:
+      # AWS ElastiCache Configuration
+      host: ${AWS_ELASTICACHE_HOST}
+      port: ${AWS_ELASTICACHE_PORT:6379}
+      password: ${AWS_ELASTICACHE_PASS}
+      ssl: true
+
+  kafka:
+    # AWS MSK Configuration
+    bootstrap-servers: ${AWS_MSK_BROKERS}
+    properties:
+      security.protocol: SASL_SSL
+      sasl.mechanism: AWS_MSK_IAM
+      sasl.jaas.config: software.amazon.msk.auth.iam.IAMLoginModule required;
+      sasl.client.callback.handler.class: software.amazon.msk.auth.iam.IAMClientCallbackHandler
+
+trustauth:
+  debug:
+    request-logging: false
+  demo:
+    auto-create-users: false
+  fido2:
+    rp-id: ${TRUSTAUTH_DOMAIN:trustauth.dev}
+    rp-name: TrustAuth Global
+    origin: https://${TRUSTAUTH_DOMAIN:trustauth.dev}
+    challenge-ttl-minutes: 3

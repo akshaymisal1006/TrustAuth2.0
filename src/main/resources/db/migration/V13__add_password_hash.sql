@@ -1,0 +1,5 @@
+-- NOTE: This file is intentionally empty.
+-- The actual V13 migration (password_hash column) lives in:
+--   db/migration/tenants/postgresql/V13__add_password_hash.sql
+--   db/migration/tenants/mysql/V13__add_password_hash.sql
+--   db/migration/tenants/oracle/V13__add_password_hash.sql

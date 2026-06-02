@@ -1,0 +1,140 @@
+# TrustAuth Platform Configuration (Base)
+server:
+  port: 8080
+
+spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+
+  # Disable auto-configuration — TenantDataSourceRouter replaces all
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+
+  application:
+    name: trustauth-platform
+
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+
+  # Redis connection pooling (common)
+  data:
+    redis:
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+
+  # Kafka serializers (common)
+  kafka:
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    consumer:
+      group-id: audit-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: com.trustauth.platform.event
+        spring.json.value.default.type: com.trustauth.platform.event.dto.AuthEvent
+
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=100,expireAfterWrite=5m
+
+  task:
+    execution:
+      pool:
+        core-size: 2
+        max-size: 5
+        queue-capacity: 100
+        rejection-policy: caller_runs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics, prometheus, info
+  endpoint:
+    health:
+      show-details: when_authorized
+  health:
+    redis:
+      enabled: true
+    kafka:
+      enabled: true
+    db:
+      enabled: true
+
+logging:
+  config: classpath:logback-spring.xml
+
+# Bucket4j Spring Boot Starter — we configure ProxyManager & filter manually
+bucket4j:
+  enabled: false
+
+# Resilience4j
+resilience4j:
+  circuitbreaker:
+    instances:
+      redis:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+
+# TrustAuth custom properties
+trustauth:
+  jwt:
+    issuer: trustauth
+    access-token-ttl-minutes: 15
+    private-key-path: classpath:keys/private.pem
+    public-key-path: classpath:keys/public.pem
+
+  totp:
+    encryption-key: ${TOTP_ENCRYPTION_KEY:dHJ1c3RhdXRoLWRldi1rZXktMzJieXRlcy1sb25nISE=}
+
+  geoip:
+    db-path: classpath:geoip/GeoLite2-City.mmdb
+
+  magic-link:
+    ttl-minutes: 15
+    base-url: ${TRUSTAUTH_BASE_URL:http://localhost:5173}
+    from-address: ${MAIL_FROM:noreply@trustauth.dev}
+
+  rate-limit:
+    # Auth endpoints — strict: 10 attempts per 1 minute per IP
+    auth:
+      capacity: 10
+      refill-tokens: 10
+      refill-period-seconds: 60
+
+    # General API — relaxed: 100 requests per 1 minute per IP
+    api:
+      capacity: 100
+      refill-tokens: 100
+      refill-period-seconds: 60
+
+    # Admin endpoints — medium: 50 requests per 1 minute per IP
+    admin:
+      capacity: 50
+      refill-tokens: 50
+      refill-period-seconds: 60
+
+  audit:
+    # Events older than this many days will be purged by the retention job.
+    # Set to 0 to disable retention (not recommended in production).
+    retention-days: 90
+    # Batch size for deletion — keeps each DELETE transaction small.
+    cleanup-batch-size: 1000

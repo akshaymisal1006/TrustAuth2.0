@@ -1,0 +1,12 @@
+target/
+*.class
+*.jar
+*.war
+.idea/
+*.iml
+.vscode/
+.DS_Store
+*.log
+src/main/resources/keys/private.pem
+src/main/resources/keys/public.pem
+src/main/resources/geoip/

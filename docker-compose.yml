@@ -1,0 +1,206 @@
+
+services:
+
+  # ──────────────────────────────────────────────
+  # PostgreSQL 16 — Primary data store (Legacy/Tenant)
+  # ──────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: trustauth-postgres
+    environment:
+      POSTGRES_DB: trustauth
+      POSTGRES_USER: trustauth
+      POSTGRES_PASSWORD: trustauth
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Initialize client_alpha and client_beta databases
+      - ./init-postgres-tenants.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustauth -d trustauth"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ──────────────────────────────────────────────
+  # PostgreSQL 16 — Master database (tenant registry)
+  # ──────────────────────────────────────────────
+  postgres-master:
+    image: postgres:16-alpine
+    container_name: trustauth-postgres-master
+    environment:
+      POSTGRES_DB: trustauth_master
+      POSTGRES_USER: trustauth
+      POSTGRES_PASSWORD: trustauth
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_master_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustauth -d trustauth_master"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ──────────────────────────────────────────────
+  # MySQL 8.0 — Tenant Gamma & Delta
+  # ──────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: trustauth-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: trustauth
+      MYSQL_USER: trustauth
+      MYSQL_PASSWORD: trustauth
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init-mysql-tenants.sql:/docker-entrypoint-initdb.d/init.sql
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -ptrustauth"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ──────────────────────────────────────────────
+  # CockroachDB (Wire-compatible NewSQL) - Client Omega
+  # ──────────────────────────────────────────────
+  cockroachdb:
+    image: cockroachdb/cockroach:latest-v23.1
+    container_name: trustauth-cockroachdb
+    command: start-single-node --insecure
+    ports:
+      - "26257:26257"
+      - "8081:8080"
+
+  cockroach-init:
+    image: cockroachdb/cockroach:latest-v23.1
+    depends_on:
+      - cockroachdb
+    entrypoint: ["/bin/bash", "-c", "sleep 10 && cockroach sql --insecure --host=cockroachdb -e 'CREATE DATABASE IF NOT EXISTS client_omega; CREATE USER IF NOT EXISTS trustauth; GRANT ALL ON DATABASE client_omega TO trustauth;'"]
+
+  # ──────────────────────────────────────────────
+  # Oracle 23c Free — Client Sigma
+  # ──────────────────────────────────────────────
+  oracle:
+    image: gvenzl/oracle-free:latest
+    container_name: trustauth-oracle
+    environment:
+      ORACLE_PASSWORD: trustauth
+      APP_USER: trustauth
+      APP_USER_PASSWORD: trustauth
+    ports:
+      - "1521:1521"
+    volumes:
+      - oracle_data:/opt/oracle/oradata
+    healthcheck:
+      test: ["CMD-SHELL", "sqlplus -L trustauth/trustauth@FREEPDB1 <<<'SELECT 1 FROM dual;' 1>/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ──────────────────────────────────────────────
+  # Redis 7 — Challenge store + MFA attempts + rate limiting
+  # ──────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: trustauth-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru --requirepass trustauth-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ──────────────────────────────────────────────
+  # MailHog — Local email capture for development
+  # ──────────────────────────────────────────────
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: trustauth-mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  # ──────────────────────────────────────────────
+  # Kafka (KRaft mode)
+  # ──────────────────────────────────────────────
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: trustauth-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_CREATE_TOPICS: >
+        auth.events:3:1,
+        tenant.lifecycle:1:1,
+        credential.events:2:1,
+        security.alerts:2:1,
+        auth.events.DLT:1:1,
+        tenant.lifecycle.DLT:1:1,
+        security.alerts.DLT:1:1
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ──────────────────────────────────────────────
+  # Prometheus & Grafana
+  # ──────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: trustauth-prometheus
+    profiles:
+      - monitoring
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: trustauth-grafana
+    profiles:
+      - monitoring
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana-dashboard.json:/var/lib/grafana/dashboards/trustauth.json:ro
+
+volumes:
+  postgres_data:
+    driver: local
+  postgres_master_data:
+    driver: local
+  mysql_data:
+    driver: local
+  oracle_data:
+    driver: local
+  grafana_data:
+    driver: local

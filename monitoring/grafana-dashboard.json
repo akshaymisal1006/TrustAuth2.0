@@ -1,0 +1,61 @@
+{
+  "dashboard": {
+    "title": "TrustAuth Platform",
+    "panels": [
+      {
+        "title": "Login Success Rate",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "rate(trustauth_login_total{outcome=\"allow\"}[5m])"
+          }
+        ]
+      },
+      {
+        "title": "Login Failure Rate",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "rate(trustauth_login_total{outcome=\"error\"}[5m])"
+          }
+        ]
+      },
+      {
+        "title": "Risk Score Distribution",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "trustauth_risk_score"
+          }
+        ]
+      },
+      {
+        "title": "P95 Login Latency",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, rate(trustauth_login_duration_bucket[5m]))"
+          }
+        ]
+      },
+      {
+        "title": "Active DB Connections",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "hikaricp_connections_active{pool=\"trustauth-pool\"}"
+          }
+        ]
+      },
+      {
+        "title": "Circuit Breaker States",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "resilience4j_circuitbreaker_state{name=\"redis\"}"
+          }
+        ]
+      }
+    ]
+  }
+}

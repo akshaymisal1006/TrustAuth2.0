@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in to TrustAuth</title>
+</head>
+<body style="margin:0;padding:0;background:#f8fafc;font-family:system-ui,-apple-system,sans-serif">
+  <div style="max-width:520px;margin:40px auto;background:#fff;border-radius:16px;
+              box-shadow:0 4px 24px rgba(0,0,0,0.08);overflow:hidden">
+
+    <div style="background:linear-gradient(135deg,#1e40af,#3b82f6);padding:32px;text-align:center">
+      <div style="color:#fff;font-size:24px;font-weight:700;letter-spacing:-0.5px">
+        TrustAuth
+      </div>
+      <div style="color:#bfdbfe;font-size:14px;margin-top:8px">Passwordless Authentication</div>
+    </div>
+
+    <div style="padding:32px">
+      <p style="margin:0 0 8px;color:#0f172a;font-size:18px;font-weight:600">
+        Hi <span th:text="${username}">User</span>,
+      </p>
+      <p style="margin:0 0 24px;color:#475569;font-size:15px;line-height:1.6">
+        Click the button below to sign in to your TrustAuth account.
+        This link is valid for <strong th:text="${ttlMinutes}">15</strong> minutes
+        and can only be used once.
+      </p>
+
+      <div style="text-align:center;margin:32px 0">
+        <a th:href="${magicUrl}"
+           style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;
+                  padding:14px 32px;border-radius:10px;font-size:16px;font-weight:600;
+                  letter-spacing:0.3px">
+          Sign in to TrustAuth
+        </a>
+      </div>
+
+      <p style="margin:24px 0 0;color:#94a3b8;font-size:12px;line-height:1.5">
+        If you didn't request this email, you can safely ignore it.
+        Your account is secure.<br><br>
+        Or copy this link:<br>
+        <span th:text="${magicUrl}" style="color:#3b82f6;word-break:break-all">link</span>
+      </p>
+    </div>
+  </div>
+</body>
+</html>
